@@ -3,10 +3,9 @@ mod connection_details;
 mod socket;
 mod ws_sender;
 
-use async_channel::Sender;
 use connect::ws_upgrade;
 
-use crate::{app_env::AppEnv, message_handler::Msg};
+use crate::{Tx, app_env::AppEnv, message_handler::Msg};
 
 pub use connection_details::ConnectionDetails;
 pub use socket::Socket;
@@ -15,7 +14,7 @@ pub use ws_sender::WSSender;
 /// try to open WS connection, and spawn a ThreadChannel message handler
 pub async fn open_connection(
     app_envs: &AppEnv,
-    tx: &Sender<Msg>,
+    tx: &Tx<Msg>,
     connection_details: &mut ConnectionDetails,
 ) {
     tracing::info!("in connection loop, awaiting delay then try to connect");

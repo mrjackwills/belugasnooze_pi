@@ -1,17 +1,11 @@
 use std::path::{Path, PathBuf};
 
-use async_channel::{Receiver, Sender};
 use sqlx::SqlitePool;
 use tokio::net::TcpStream;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use crate::{
-    alarm_schedule::AlarmSchedule,
-    app_env::AppEnv,
-    app_error::AppError,
-    light::{LightControl, LightMsg},
-    ws::{self, ConnectionDetails, Socket, WSSender, open_connection},
-    ws_messages::Response,
+    OneShotTx, Rx, Tx, alarm_schedule::AlarmSchedule, app_env::AppEnv, app_error::AppError, light::{LightControl, LightMsg}, ws::{self, ConnectionDetails, Socket, WSSender, open_connection}, ws_messages::Response,
 };
 
 pub type WsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -67,10 +61,10 @@ impl StatusFile {
         }
     }
 }
-#[derive(Debug)]
+// #[derive(Debug)]
 pub enum Msg {
     Exit,
-    GetLEDStatus(Sender<bool>),
+    GetLEDStatus(OneShotTx<bool>),
     Ping,
     Received(String),
     ResetAlarmLoop,
@@ -88,12 +82,12 @@ pub struct MessageHandler {
     alarm_schedule: AlarmSchedule,
     app_env: AppEnv,
     connection_details: ConnectionDetails,
-    light_tx: Sender<LightMsg>,
-    rx: Receiver<Msg>,
+    light_tx: Tx<LightMsg>,
+    rx: Rx<Msg>,
     socket: Option<Socket>,
     status_file: StatusFile,
     sqlite: SqlitePool,
-    tx: Sender<Msg>,
+    tx: Tx<Msg>,
     ws_sender: WSSender,
 }
 
@@ -182,7 +176,7 @@ impl MessageHandler {
         Ok(())
     }
 
-    pub fn new(app_env: AppEnv, sqlite: SqlitePool, rx: Receiver<Msg>, tx: Sender<Msg>) -> Self {
+    pub fn new(app_env: AppEnv, sqlite: SqlitePool, rx: Rx<Msg>, tx: Tx<Msg>) -> Self {
         let ws_sender = ws::WSSender::new(&app_env, &sqlite, &tx);
         let alarm_schedule = AlarmSchedule::new(&tx);
         let status_file = StatusFile::new(&app_env);

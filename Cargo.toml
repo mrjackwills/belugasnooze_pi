@@ -18,7 +18,7 @@ module_name_repetitions = "allow"
 doc_markdown = "allow"
 
 [dependencies]
-async-channel = "2.5"
+crossfire = "3.1"
 dotenvy = "0.15"
 figlet-rs = "1.0"
 futures-util = "0.3"

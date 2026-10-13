@@ -1,11 +1,10 @@
-use async_channel::Sender;
 use sqlx::SqlitePool;
 use std::{process, time::Instant};
 
-use crate::C;
 use crate::message_handler::Msg;
 use crate::sysinfo::SysInfo;
 use crate::ws_messages::{MessageValues, ParsedMessage, PiStatus, Response};
+use crate::{C, Tx};
 use crate::{
     app_env::AppEnv,
     db::{ModelAlarm, ModelTimezone},
@@ -17,11 +16,11 @@ pub struct WSSender {
     app_envs: AppEnv,
     connected_instant: Instant,
     sqlite: SqlitePool,
-    tx: Sender<Msg>,
+    tx: Tx<Msg>,
 }
 
 impl WSSender {
-    pub fn new(app_envs: &AppEnv, sqlite: &SqlitePool, tx: &Sender<Msg>) -> Self {
+    pub fn new(app_envs: &AppEnv, sqlite: &SqlitePool, tx: &Tx<Msg>) -> Self {
         Self {
             app_envs: C!(app_envs),
             connected_instant: std::time::Instant::now(),
@@ -58,9 +57,9 @@ impl WSSender {
 
     /// Get the current value of the light bool
     async fn get_light_value(&self) -> bool {
-        let (t, r) = async_channel::bounded(1);
+        let (t, r) = crossfire::oneshot::oneshot();
         self.tx.send(Msg::GetLEDStatus(t)).await.ok();
-        r.recv().await.unwrap_or_default()
+        r.await.unwrap_or_default()
     }
 
     /// Add a new alarm to database, and update alarm_schedule alarm vector

@@ -1,9 +1,8 @@
-use async_channel::Sender;
 use sqlx::SqlitePool;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    C,
+    C, Tx,
     app_error::AppError,
     db::{ModelAlarm, ModelTimezone},
     message_handler::Msg,
@@ -14,12 +13,12 @@ pub const ONE_SECOND_AS_MS: u64 = 1000;
 
 #[derive(Debug)]
 pub struct AlarmSchedule {
-    tx: Sender<Msg>,
+    tx: crossfire::MAsyncTx<crossfire::mpsc::Array<Msg>>,
     token: Option<CancellationToken>,
 }
 
 impl AlarmSchedule {
-    pub fn new(tx: &Sender<Msg>) -> Self {
+    pub fn new(tx: &crossfire::MAsyncTx<crossfire::mpsc::Array<Msg>>) -> Self {
         Self {
             tx: C!(tx),
             token: None,
@@ -51,7 +50,7 @@ impl AlarmSchedule {
     }
 
     /// loop every 1 second,check if current time & day matches alarm, and if so execute alarm illuminate
-    async fn init_alarm_loop(alarms: Vec<ModelAlarm>, time_zone: ModelTimezone, tx: Sender<Msg>) {
+    async fn init_alarm_loop(alarms: Vec<ModelAlarm>, time_zone: ModelTimezone, tx: Tx<Msg>) {
         loop {
             let start = std::time::Instant::now();
             let current_time = time_zone.to_time();

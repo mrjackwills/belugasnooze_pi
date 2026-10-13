@@ -1,4 +1,3 @@
-use async_channel::Sender;
 use mimalloc::MiMalloc;
 use simple_signal::{self, Signal};
 
@@ -24,11 +23,15 @@ use db::init_db;
 use word_art::Intro;
 
 use crate::message_handler::{MessageHandler, Msg};
+type Tx<T> = crossfire::MAsyncTx<crossfire::mpsc::Array<T>>;
+type Rx<T> = crossfire::AsyncRx<crossfire::mpsc::Array<T>>;
 
-fn close_signal(tx: &Sender<Msg>) {
-    let tx = C!(tx);
+type OneShotTx<T> = crossfire::oneshot::TxOneshot<T>;
+
+fn close_signal(tx: &Tx<Msg>) {
+    let tx = tx.clone().into_blocking();
     simple_signal::set_handler(&[Signal::Int, Signal::Term], move |_| {
-        tx.send_blocking(Msg::Exit).ok();
+        tx.send(Msg::Exit).ok();
         std::thread::sleep(std::time::Duration::from_millis(250));
         std::process::exit(1);
     });
@@ -45,7 +48,7 @@ async fn start() -> Result<(), AppError> {
     setup_tracing(&app_envs);
     Intro::new(&app_envs).show();
     let sqlite = init_db(&app_envs).await?;
-    let (tx, rx) = async_channel::bounded(2048);
+    let (tx, rx) = crossfire::mpsc::bounded_async(2048);
     close_signal(&tx);
     MessageHandler::new(app_envs, sqlite, rx, tx).start().await
 }
