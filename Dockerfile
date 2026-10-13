@@ -2,7 +2,7 @@
 # SETUP #
 #########
 
-FROM alpine:3.23 AS setup
+FROM alpine:3.24 AS setup
 
 ARG DOCKER_GUID \
 	DOCKER_UID \
@@ -26,7 +26,7 @@ RUN addgroup -g ${DOCKER_GUID} -S ${DOCKER_APP_GROUP} \
 	&& update-ca-certificates \
 	&& echo ${TZ} > /etc/timezone \
 	&& apk del ${VIRT} \
-	&& mkdir /db_data \
+	&& mkdir /db_data /status_dir \
 	&& chown ${DOCKER_APP_USER}:${DOCKER_APP_GROUP} /db_data /status_dir
 
 	# Somewhat convoluted way to automatically select & download the correct package
