@@ -11,7 +11,7 @@ pub struct PiStatus {
     pub time_zone: String,
     pub uptime_app: u64,
     pub connected_for: u64,
-    pub uptime: usize,
+    pub uptime: u64,
     pub version: String,
 }
 /// Combined pi into and current set alarms

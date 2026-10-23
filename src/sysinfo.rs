@@ -6,7 +6,7 @@ use crate::{app_env::AppEnv, db::ModelTimezone};
 
 #[derive(Debug, Serialize)]
 pub struct SysInfo {
-    pub uptime: usize,
+    pub uptime: u64,
     pub version: String,
     pub internal_ip: String,
     pub uptime_app: u64,
@@ -29,10 +29,10 @@ impl SysInfo {
     }
 
     /// Get uptime by reading, and parsing, /proc/uptime file
-    async fn get_uptime() -> usize {
+    async fn get_uptime() -> u64 {
         let uptime = read_to_string("/proc/uptime").await.unwrap_or_default();
         let (uptime, _) = uptime.split_once('.').unwrap_or_default();
-        uptime.parse::<usize>().unwrap_or_default()
+        uptime.parse::<u64>().unwrap_or_default()
     }
 
     /// Generate sysinfo struct, will valid data
