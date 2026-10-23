@@ -99,7 +99,7 @@ impl WSSender {
         .await;
     }
 
-    /// Force quite program, assumes running in an auto-restart container, or systemd, in order to start again immediately
+    /// Force quit program, assumes running in an auto-restart container, or systemd, in order to start again immediately
     async fn restart(&self) {
         self.close().await;
         process::exit(0);
