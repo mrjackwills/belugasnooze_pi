@@ -12,6 +12,7 @@ DOCKER_GPIO=$(getent group gpio | cut -d: -f3)
 
 RED='\033[0;31m'
 YELLOW='\033[0;33m'
+GREEN='\033[0;32m'
 RESET='\033[0m'
 
 error_close() {
