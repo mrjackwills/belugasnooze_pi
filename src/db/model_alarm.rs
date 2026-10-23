@@ -26,7 +26,7 @@ impl fmt::Display for ModelAlarm {
 
 impl ModelAlarm {
     pub async fn get_all(db: &SqlitePool) -> Result<Vec<Self>, AppError> {
-        let sql = "SELECT * FROM alarm";
+        let sql = "SELECT * FROM alarm ORDER BY day ASC";
         let result = sqlx::query_as::<_, Self>(sql).fetch_all(db).await?;
         Ok(result)
     }
