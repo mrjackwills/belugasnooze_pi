@@ -134,11 +134,11 @@ mod tests {
         let db = init_db(&args).await.unwrap();
 
         let sql_name = format!("/dev/shm/{uuid}.db");
-        let sql_sham = format!("{sql_name}-shm");
+        let sql_shm = format!("{sql_name}-shm");
         let sql_wal = format!("{sql_name}-wal");
 
         assert!(fs::metadata(sql_name).is_ok());
-        assert!(fs::metadata(sql_sham).is_ok());
+        assert!(fs::metadata(sql_shm).is_ok());
         assert!(fs::metadata(sql_wal).is_ok());
 
         db.close().await;
