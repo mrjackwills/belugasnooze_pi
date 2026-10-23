@@ -5,7 +5,13 @@ use tokio::net::TcpStream;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use crate::{
-    OneShotTx, Rx, Tx, alarm_schedule::AlarmSchedule, app_env::AppEnv, app_error::AppError, light::{LightControl, LightMsg}, ws::{self, ConnectionDetails, Socket, WSSender, open_connection}, ws_messages::Response,
+    OneShotTx, Rx, Tx,
+    alarm_schedule::AlarmSchedule,
+    app_env::AppEnv,
+    app_error::AppError,
+    light::{LightControl, LightMsg},
+    ws::{self, ConnectionDetails, Socket, WSSender, open_connection},
+    ws_messages::Response,
 };
 
 pub type WsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -24,7 +30,7 @@ impl StatusFile {
         Self(Path::new(&app_env.location_status_dir).join(&app_env.status_file_name))
     }
 
-    /// Check if status fie exists
+    /// Check if status file exists
     async fn exists(&self) -> bool {
         match tokio::fs::try_exists(&self.0).await {
             Ok(exists) => exists,
