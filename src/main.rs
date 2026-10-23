@@ -67,7 +67,7 @@ async fn main() {
 #[cfg(test)]
 #[expect(clippy::unwrap_used)]
 mod tests {
-    use std::{path::PathBuf, time::SystemTime};
+    use std::time::SystemTime;
 
     use sqlx::SqlitePool;
     use uuid::Uuid;
@@ -78,12 +78,13 @@ mod tests {
         if let Some(db) = db {
             db.close().await;
         }
-        let sql_name = PathBuf::from(format!("/dev/shm/{uuid}.db"));
-        let sql_sham = sql_name.join("-shm");
-        let sql_wal = sql_name.join("-wal");
+
+        let sql_name = format!("/dev/shm/{uuid}.db");
+        let sql_shm = format!("{sql_name}-shm");
+        let sql_wal = format!("{sql_name}-wal");
         tokio::try_join!(
             tokio::fs::remove_file(sql_wal),
-            tokio::fs::remove_file(sql_sham),
+            tokio::fs::remove_file(sql_shm),
             tokio::fs::remove_file(sql_name)
         )
         .ok();
