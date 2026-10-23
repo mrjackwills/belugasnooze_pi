@@ -59,7 +59,9 @@ impl WSSender {
     async fn get_light_value(&self) -> bool {
         let (t, r) = crossfire::oneshot::oneshot();
         self.tx.send(Msg::GetLEDStatus(t)).await.ok();
-        r.await.unwrap_or_default()
+        r.recv_async_with_timer(tokio::time::sleep(std::time::Duration::from_secs(1)))
+            .await
+            .unwrap_or_default()
     }
 
     /// Add a new alarm to database, and update alarm_schedule alarm vector
