@@ -24,6 +24,9 @@ impl IncomingSerializer {
     {
         let parsed = Vec::deserialize(deserializer)?;
         let range = 0..=6;
+        if parsed.is_empty() {
+            return Err(de::Error::custom("too few days"));
+        }
 
         if parsed.len() > 7 {
             return Err(de::Error::custom("too many days"));
@@ -97,6 +100,12 @@ mod tests {
 
     #[test]
     fn incoming_serializer_days_err() {
+        let deserializer: SeqDeserializer<std::vec::IntoIter<u8>, ValueError> =
+            vec![].into_deserializer();
+        let result = IncomingSerializer::days(deserializer);
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().to_string(), "too few days");
+
         let deserializer: SeqDeserializer<std::vec::IntoIter<u8>, ValueError> =
             vec![0u8, 0u8, 1u8, 2u8, 3u8, 4u8, 5u8, 6u8].into_deserializer();
         let result = IncomingSerializer::days(deserializer);
