@@ -31,16 +31,12 @@ impl Default for ModelTimezone {
 }
 
 impl ModelTimezone {
-    // Get the current time as OffsetDateTime with the ModelTimezone zone accounted for
-    pub fn now_with_offset(&self) -> jiff::Zoned {
-        jiff::Timestamp::now()
+    // Get the current time & day of week, accouting for timezone
+    pub fn get_time_day(&self) -> (Time, i8) {
+        let now = jiff::Timestamp::now()
             .in_tz(&self.zone_name)
-            .unwrap_or_else(|_| Zoned::now())
-    }
-
-    /// Get the current timezone in HMS
-    pub fn to_time(&self) -> Time {
-        self.now_with_offset().time()
+            .unwrap_or_else(|_| Zoned::now());
+        (now.time(), now.weekday().to_monday_zero_offset())
     }
 
     pub async fn get(db: &SqlitePool) -> Option<Self> {

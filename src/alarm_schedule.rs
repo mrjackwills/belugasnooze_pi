@@ -53,17 +53,13 @@ impl AlarmSchedule {
     async fn init_alarm_loop(alarms: Vec<ModelAlarm>, time_zone: ModelTimezone, tx: Tx<Msg>) {
         loop {
             let start = std::time::Instant::now();
-            let current_time = time_zone.to_time();
-            let week_day = time_zone
-                .now_with_offset()
-                .weekday()
-                .to_monday_zero_offset();
+            let (time, day) = time_zone.get_time_day();
 
-            if alarms.iter().filter(|i| i.day == week_day).any(|i| {
-                i.hour == current_time.hour()
-                    && i.minute == current_time.minute()
-                    && current_time.second() == 0
-            }) {
+            if alarms
+                .iter()
+                .filter(|i| i.day == day)
+                .any(|i| i.hour == time.hour() && i.minute == time.minute() && time.second() == 0)
+            {
                 tx.send(Msg::StartAlarm).await.ok();
             }
             sleep!(ONE_SECOND_AS_MS.saturating_sub(
