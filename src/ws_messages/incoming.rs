@@ -144,7 +144,7 @@ mod tests {
             {
                 "data": {
                     "name" : "add_alarm",
-                    "body: "",
+                    "body": "",
                 }
             }"#;
         let result = to_struct(data);
@@ -155,7 +155,7 @@ mod tests {
             {
                 "data": {
                     "name" : "add_alarm",
-                    "body: {},
+                    "body": {},
                 }
             }"#;
         let result = to_struct(data);
@@ -166,7 +166,7 @@ mod tests {
               {
                   "data": {
                       "name" : "add_alarm",
-                      "body: {"minute":6,"days":[0,1,2,3,4,5,6]},
+                      "body": {"minute":6,"days":[0,1,2,3,4,5,6]},
                   }
               }"#;
         let result = to_struct(data);
@@ -177,7 +177,7 @@ mod tests {
               {
                   "data": {
                       "name" : "add_alarm",
-                      "body: {"hour":"6","minute":4, "days":[0,1,2,3,4,5,6]},
+                      "body": {"hour":"6","minute":4, "days":[0,1,2,3,4,5,6]},
                   }
               }"#;
         let result = to_struct(data);
@@ -188,7 +188,7 @@ mod tests {
                 {
                     "data": {
                         "name" : "add_alarm",
-                        "body: {"hour":"string","minute":4, "days":[0,1,2,3,4,5,6]},
+                        "body": {"hour":"string","minute":4, "days":[0,1,2,3,4,5,6]},
                     }
                 }"#;
         let result = to_struct(data);
@@ -199,7 +199,7 @@ mod tests {
               {
                   "data": {
                       "name" : "add_alarm",
-                      "body: {"hour":6,"days":[0,1,2,3,4,5,6]},
+                      "body": {"hour":6,"days":[0,1,2,3,4,5,6]},
                   }
               }"#;
         let result = to_struct(data);
@@ -210,7 +210,7 @@ mod tests {
               {
                   "data": {
                       "name" : "add_alarm",
-                      "body: {"hour":6,"minutes":"4", "days":[0,1,2,3,4,5,6]},
+                      "body": {"hour":6,"minutes":"4", "days":[0,1,2,3,4,5,6]},
                   }
               }"#;
         let result = to_struct(data);
@@ -221,7 +221,7 @@ mod tests {
                 {
                     "data": {
                         "name" : "add_alarm",
-                        "body: {"hour":6,"minutes":"string", "days":[0,1,2,3,4,5,6]},
+                        "body": {"hour":6,"minutes":"string", "days":[0,1,2,3,4,5,6]},
                     }
                 }"#;
         let result = to_struct(data);
@@ -232,7 +232,7 @@ mod tests {
                 {
                     "data": {
                         "name" : "add_alarm",
-                        "body: {"hour":6,"minutes":"61", "days":[0,1,2,3,4,5,6]},
+                        "body": {"hour":6,"minutes":"61", "days":[0,1,2,3,4,5,6]},
                     }
                 }"#;
         let result = to_struct(data);
@@ -243,7 +243,7 @@ mod tests {
               {
                   "data": {
                       "name" : "add_alarm",
-                      "body: {"hour":6,"minute":3},
+                      "body": {"hour":6,"minute":3},
                   }
               }"#;
         let result = to_struct(data);
@@ -254,7 +254,7 @@ mod tests {
               {
                   "data": {
                       "name" : "add_alarm",
-                      "body: {"hour":6,"minute":4, "days":"1"},
+                      "body": {"hour":6,"minute":4, "days":"1"},
                   }
               }"#;
         let result = to_struct(data);
@@ -265,7 +265,7 @@ mod tests {
                 {
                     "data": {
                         "name" : "add_alarm",
-                        "body: {"hour":6,"minute":1, "days":"string"},
+                        "body": {"hour":6,"minute":1, "days":"string"},
                     }
                 }"#;
         let result = to_struct(data);
@@ -276,7 +276,7 @@ mod tests {
              {
                  "data": {
                      "name" : "add_alarm",
-                     "body: {"hour":6,"minute":4, "days":["1", "2"]},
+                     "body": {"hour":6,"minute":4, "days":["1", "2"]},
                  }
              }"#;
         let result = to_struct(data);
@@ -287,7 +287,7 @@ mod tests {
            {
                "data": {
                    "name" : "add_alarm",
-                   "body: {"hour":6,"minute":4, "days":[8]},
+                   "body": {"hour":6,"minute":4, "days":[8]},
                }
            }"#;
         let result = to_struct(data);
@@ -298,7 +298,7 @@ mod tests {
              {
                  "data": {
                      "name" : "add_alarm",
-                     "body: {"hour":6,"minute":4, "days":["one", "two"]},
+                     "body": {"hour":6,"minute":4, "days":["one", "two"]},
                  }
              }"#;
         let result = to_struct(data);
@@ -309,7 +309,7 @@ mod tests {
             {
                 "data": {
                     "name" : "add_alarm",
-                    "body: {"hour":6,"minute":4, "days":[7]},
+                    "body": {"hour":6,"minute":4, "days":[7]},
                 }
             }"#;
         let result = to_struct(data);
