@@ -95,7 +95,7 @@ impl LightControl {
         self.step = 0;
         self.status = false;
         self.display();
-        self.cancel_thead();
+        self.cancel_thread();
         self.msg_tx.send(Msg::StatusFile(None)).await.ok();
     }
 
@@ -112,7 +112,7 @@ impl LightControl {
     }
 
     /// Cancel the sleeping thread
-    fn cancel_thead(&self) {
+    fn cancel_thread(&self) {
         if let Some(token) = &self.cancel_token {
             token.cancel();
         }
@@ -137,7 +137,7 @@ impl LightControl {
 
     /// Turn the light on for an alarm step.
     async fn alarm_on(&mut self) {
-        self.cancel_thead();
+        self.cancel_thread();
         self.msg_tx.send(Msg::SendLEDStatus).await.ok();
         self.step += 1;
         let limit = if self.step < 10 {
@@ -152,7 +152,7 @@ impl LightControl {
 
     /// Toggle the status of the blinkt
     async fn toggle(&mut self, value: bool) {
-        self.cancel_thead();
+        self.cancel_thread();
         if value {
             self.turn_on();
         } else {
@@ -163,15 +163,13 @@ impl LightControl {
 
     /// Message listener
     async fn recv(&mut self, rx: Rx<LightMsg>) {
-        loop {
-            if let Ok(x) = rx.recv().await {
-                match x {
-                    LightMsg::Alarm => self.alarm_on().await,
-                    LightMsg::Exit => self.turn_off().await,
-                    LightMsg::Get(oneshot) => oneshot.send(self.status),
-                    LightMsg::Off => self.toggle(false).await,
-                    LightMsg::Toggle(status) => self.toggle(status).await,
-                }
+        while let Ok(msg) = rx.recv().await {
+            match msg {
+                LightMsg::Alarm => self.alarm_on().await,
+                LightMsg::Exit => self.turn_off().await,
+                LightMsg::Get(oneshot) => oneshot.send(self.status),
+                LightMsg::Off => self.toggle(false).await,
+                LightMsg::Toggle(status) => self.toggle(status).await,
             }
         }
     }
