@@ -49,7 +49,6 @@ pub struct LightControl {
     step: u8,
 }
 
-// #[derive(Clone)]
 pub enum LightMsg {
     Alarm,
     Exit,
