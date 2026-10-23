@@ -42,7 +42,7 @@ impl ConnectionDetails {
         }
     }
 
-    /// delay the recconnect attempt by x seconds, depedning on ho wmany attempts already made
+    /// delay the recconnect attempt by x seconds, depedning on how many attempts already made
     pub async fn reconnect_delay(&self) {
         tracing::info!(self.count);
         if self.count > 0 {
