@@ -30,12 +30,20 @@ impl Socket {
 
     /// Send a message over the WebSocket
     pub async fn send(&mut self, response: Response, cache: Option<bool>) {
-        if let Err(e) = self
-            .writer
-            .send(StructuredResponse::data(response, cache))
-            .await
+        match tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            self.writer.send(StructuredResponse::data(response, cache)),
+        )
+        .await
         {
-            tracing::error!("{e}");
+            Ok(x) => {
+                if let Err(e) = x {
+                    tracing::error!("{e}");
+                }
+            }
+            Err(e) => {
+                tracing::error!("WS sender timeout: {e}",)
+            }
         }
     }
 
