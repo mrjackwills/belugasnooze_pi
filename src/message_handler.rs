@@ -8,7 +8,7 @@ use crate::{
     app_env::AppEnv,
     app_error::AppError,
     light::{LightControl, LightMsg},
-    ws::{self, ConnectionTask, Socket, WSSender},
+    ws::{self, ConnectionTask, WSSender},
     ws_messages::Response,
 };
 
@@ -31,7 +31,7 @@ pub enum Msg {
     StartAlarm,
     ToSend((Response, Option<bool>)),
     WsClose,
-    WsConnected(Box<WsStream>),
+    WsConnected,
 }
 
 #[derive(Debug)]
@@ -40,9 +40,7 @@ pub struct MessageHandler {
     connection: ConnectionTask,
     light_tx: Tx<LightMsg>,
     rx: Rx<Msg>,
-    socket: Option<Socket>,
     sqlite: SqlitePool,
-    tx: Tx<Msg>,
     ws_sender: WSSender,
 }
 
@@ -74,19 +72,13 @@ impl MessageHandler {
             match msg {
                 Msg::Exit => {
                     self.light_tx.send(LightMsg::Exit).await.ok();
-                    if let Some(mut socket) = self.socket.take() {
-                        tokio::spawn(async move {
-                            socket.close().await;
-                        });
-                    }
+                    self.connection.exit().await;
                 }
                 Msg::GetLEDStatus(sender) => {
                     self.light_tx.send(LightMsg::Get(sender)).await.ok();
                 }
                 Msg::Ping => {
-                    if let Some(socket) = &mut self.socket {
-                        socket.on_ping(&self.tx);
-                    }
+                    self.connection.ping();
                 }
                 Msg::Received(msg) => {
                     let ws_sender = self.ws_sender.clone();
@@ -107,27 +99,12 @@ impl MessageHandler {
                     self.light_tx.send(LightMsg::Alarm).await.ok();
                 }
                 Msg::ToSend((response, cache)) => {
-                    if let Some(socket) = &mut self.socket {
-                        socket.send(response, cache).await;
-                    } else {
-                        tracing::warn!("cannot send WS message: no connection");
-                    }
+                    self.connection.send(response, cache).await;
                 }
                 Msg::WsClose => {
-                    if let Some(mut socket) = self.socket.take() {
-                        tokio::spawn(async move {
-                            socket.close().await;
-                        });
-                    }
                     self.connection.reconnect();
                 }
-                Msg::WsConnected(stream) => {
-                    if let Some(mut socket) = self.socket.take() {
-                        tokio::spawn(async move {
-                            socket.close().await;
-                        });
-                    }
-                    self.socket = Some(Socket::new(stream, &self.tx));
+                Msg::WsConnected => {
                     self.ws_sender.on_connection();
                     self.send_status();
                     self.send_led_status();
@@ -147,9 +124,7 @@ impl MessageHandler {
             connection,
             light_tx: LightControl::init(&tx),
             rx,
-            socket: None,
             sqlite,
-            tx,
             ws_sender,
         }
     }
