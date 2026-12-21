@@ -18,6 +18,8 @@ pub enum AppError {
     Sqlx(#[from] sqlx::Error),
     #[error("'{0}' - WS Connect")]
     TungsteniteConnect(String),
+    #[error("WS connection timed out")]
+    WsTimeout,
     #[error("Invalid WS Status Code")]
     WsStatus,
 }

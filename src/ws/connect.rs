@@ -1,6 +1,11 @@
+use std::time::Duration;
+
 use crate::{app_env::AppEnv, app_error::AppError, message_handler::WsStream};
 use serde::{Deserialize, Serialize};
 use tokio_tungstenite::{self, connect_async, tungstenite::http::StatusCode};
+
+const TOKEN_REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+const WS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Serialize, Deserialize)]
 struct PostRequest<'a> {
@@ -26,7 +31,8 @@ struct PostResponse {
 /// Make a https request to get an access token
 async fn get_auth_token(app_envs: &AppEnv) -> Result<String, AppError> {
     Ok(reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_millis(5000))
+        .connect_timeout(TOKEN_REQUEST_TIMEOUT)
+        .timeout(TOKEN_REQUEST_TIMEOUT)
         .gzip(true)
         .brotli(true)
         .user_agent(format!(
@@ -51,8 +57,9 @@ pub async fn ws_upgrade(app_envs: &AppEnv) -> Result<WsStream, AppError> {
         app_envs.ws_address,
         get_auth_token(app_envs).await?
     );
-    let (socket, response) = connect_async(url)
+    let (socket, response) = tokio::time::timeout(WS_HANDSHAKE_TIMEOUT, connect_async(url))
         .await
+        .map_err(|_| AppError::WsTimeout)?
         .map_err(|i| AppError::TungsteniteConnect(i.to_string()))?;
     match response.status() {
         StatusCode::SWITCHING_PROTOCOLS => Ok(socket),
