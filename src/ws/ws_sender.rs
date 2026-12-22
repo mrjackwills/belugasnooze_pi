@@ -67,33 +67,88 @@ impl WSSender {
             .unwrap_or_default()
     }
 
-    /// Add a new alarm to database, and update alarm_schedule alarm vector
-    async fn add_alarm(&self, day: Vec<u8>, hour: u8, minute: u8, unique: Option<String>) {
-        for i in day {
-            if let Err(e) = ModelAlarm::add(&self.sqlite, (i, hour, minute)).await {
-                tracing::debug!("{e}");
+    /// Validate alarm fields before any database write.
+    fn validate_alarm(day: &[u8], hour: u8, minute: u8) -> Result<(), String> {
+        if day.is_empty() {
+            return Err(String::from("too few days"));
+        }
+        if day.len() > 7 {
+            return Err(String::from("too many days"));
+        }
+        if hour > 23 {
+            return Err(format!("hour {hour} not in range 0..=23"));
+        }
+        if minute > 59 {
+            return Err(format!("minute {minute} not in range 0..=59"));
+        }
+        let mut seen = std::collections::HashSet::with_capacity(day.len());
+        for value in day {
+            if *value > 6 {
+                return Err(format!("day {value} not in range 0..=6"));
+            }
+            if !seen.insert(*value) {
+                return Err(format!("duplicate day {value}"));
             }
         }
-        self.update_loop().await;
-        self.send_status(unique).await;
+        Ok(())
+    }
+
+    /// Add a new alarm to database, and update alarm_schedule alarm vector
+    async fn add_alarm(&self, day: Vec<u8>, hour: u8, minute: u8, unique: Option<String>) {
+        if let Err(reason) = Self::validate_alarm(&day, hour, minute) {
+            self.send_error(reason, unique).await;
+            return;
+        }
+        let values = day
+            .into_iter()
+            .map(|value| (value, hour, minute))
+            .collect::<Vec<_>>();
+        match ModelAlarm::add_many(&self.sqlite, &values).await {
+            Ok(_) => {
+                self.update_loop().await;
+                self.send_status(unique).await;
+            }
+            Err(e) => {
+                tracing::error!("add_alarm::{e}");
+                self.send_error(e.to_string(), unique).await;
+            }
+        }
+    }
+
+    /// Send an explicit error response
+    async fn send_error(&self, reason: String, unique: Option<String>) {
+        self.send_ws_response(Response::Error(reason), None, unique)
+            .await;
     }
 
     /// Delete all alarms in database, and update alarm_schedule alarm vector
     /// If the alarm sequence has started, and you delete all alarms, the light is still on
     /// Would need to set the light status to false, but that could also set the light off if on not during an alarm sequence
     async fn delete_all(&self, unique: Option<String>) {
-        ModelAlarm::delete_all(&self.sqlite).await.ok();
-        let update = self.update_loop();
-        let status = self.send_status(unique);
-        tokio::join!(update, status);
+        match ModelAlarm::delete_all(&self.sqlite).await {
+            Ok(()) => {
+                self.update_loop().await;
+                self.send_status(unique).await;
+            }
+            Err(e) => {
+                tracing::error!("delete_all::{e}");
+                self.send_error(e.to_string(), unique).await;
+            }
+        }
     }
 
     /// Delete from database a given alarm, by id, and also remove from alarm_schedule alarm vector
     async fn delete_one(&self, id: i64, unique: Option<String>) {
-        ModelAlarm::delete(&self.sqlite, id).await.unwrap_or(());
-        let update = self.update_loop();
-        let status = self.send_status(unique);
-        tokio::join!(update, status);
+        match ModelAlarm::delete(&self.sqlite, id).await {
+            Ok(()) => {
+                self.update_loop().await;
+                self.send_status(unique).await;
+            }
+            Err(e) => {
+                tracing::error!("delete_one::{e}");
+                self.send_error(e.to_string(), unique).await;
+            }
+        }
     }
 
     /// This also needs to be send from alarm sequencer

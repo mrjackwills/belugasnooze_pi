@@ -31,6 +31,7 @@ impl ModelAlarm {
         Ok(result)
     }
 
+    #[cfg(test)]
     pub async fn add(db: &SqlitePool, data: (u8, u8, u8)) -> Result<Self, AppError> {
         let sql = "INSERT INTO alarm(day, hour, minute) VALUES ($1, $2, $3) RETURNING alarm_id, day, hour, minute";
         let query = sqlx::query_as::<_, Self>(sql)
@@ -40,6 +41,31 @@ impl ModelAlarm {
             .fetch_one(db)
             .await?;
         Ok(query)
+    }
+
+    pub async fn add_many(db: &SqlitePool, data: &[(u8, u8, u8)]) -> Result<Vec<Self>, AppError> {
+        let sql = "INSERT INTO alarm(day, hour, minute) VALUES ($1, $2, $3) RETURNING alarm_id, day, hour, minute";
+        let mut tx = db.begin().await?;
+        let mut alarms = Vec::with_capacity(data.len());
+        for &(day, hour, minute) in data {
+            match sqlx::query_as::<_, Self>(sql)
+                .bind(day)
+                .bind(hour)
+                .bind(minute)
+                .fetch_one(&mut *tx)
+                .await
+            {
+                Ok(alarm) => alarms.push(alarm),
+                Err(e) => {
+                    if let Err(rollback_error) = tx.rollback().await {
+                        tracing::error!("alarm transaction rollback failed: {rollback_error}");
+                    }
+                    return Err(e.into());
+                }
+            }
+        }
+        tx.commit().await?;
+        Ok(alarms)
     }
 
     pub async fn delete(db: &SqlitePool, id: i64) -> Result<(), AppError> {
@@ -124,6 +150,33 @@ mod tests {
             result.unwrap_err().to_string(),
             "error returned from database: (code: 275) CHECK constraint failed: minute >= 0\n\t\tAND minute <= 59"
         );
+        test_cleanup(uuid, Some(db)).await;
+    }
+
+    #[tokio::test]
+    async fn model_alarm_add_many_rollback() {
+        let (_app_env, db, uuid) = test_setup().await;
+        let data = vec![(0, 10, 10), (1, 10, 10), (1, 10, 10)];
+
+        let result = ModelAlarm::add_many(&db, &data).await;
+        let alarms = ModelAlarm::get_all(&db).await.unwrap();
+
+        assert!(result.is_err());
+        assert!(alarms.is_empty());
+        test_cleanup(uuid, Some(db)).await;
+    }
+
+    #[tokio::test]
+    async fn model_alarm_add_many_conflict_rollback() {
+        let (_app_env, db, uuid) = test_setup().await;
+        ModelAlarm::add(&db, (1, 10, 10)).await.unwrap();
+
+        let result = ModelAlarm::add_many(&db, &[(0, 10, 10), (1, 10, 10)]).await;
+        let alarms = ModelAlarm::get_all(&db).await.unwrap();
+
+        assert!(result.is_err());
+        assert_eq!(alarms.len(), 1);
+        assert_eq!(alarms[0].day, 1);
         test_cleanup(uuid, Some(db)).await;
     }
 

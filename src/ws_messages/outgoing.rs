@@ -34,6 +34,7 @@ impl PiStatus {
 pub enum Response {
     Status(PiStatus),
     LedStatus { status: bool },
+    Error(String),
 }
 
 /// These get sent to the websocket server when in structured_data mode,
@@ -100,5 +101,21 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(value["unique"], "01ARZ3NDEKTSV4RRFFQ69G5FAV");
         assert!(value.get("cache").is_none());
+    }
+
+    #[test]
+    fn structured_response_encodes_error() {
+        let message = StructuredResponse::data_with_unique(
+            Response::Error(String::from("alarm already exists")),
+            None,
+            Some(String::from("01ARZ3NDEKTSV4RRFFQ69G5FAV")),
+        );
+        let Message::Text(text) = message else {
+            unreachable!("Should be text");
+        };
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["data"]["name"], "error");
+        assert_eq!(value["data"]["data"], "alarm already exists");
+        assert_eq!(value["unique"], "01ARZ3NDEKTSV4RRFFQ69G5FAV");
     }
 }

@@ -31,9 +31,13 @@ impl IncomingSerializer {
         if parsed.len() > 7 {
             return Err(de::Error::custom("too many days"));
         }
+        let mut seen = std::collections::HashSet::with_capacity(parsed.len());
         for i in &parsed {
             if !range.contains(i) {
                 return Err(de::Error::custom(format!("{i} not in range {range:?}")));
+            }
+            if !seen.insert(*i) {
+                return Err(de::Error::custom(format!("duplicate day {i}")));
             }
         }
         Ok(parsed)
@@ -117,6 +121,12 @@ mod tests {
         let result = IncomingSerializer::days(deserializer);
         assert!(result.is_err());
         assert_eq!(result.unwrap_err().to_string(), "7 not in range 0..=6");
+
+        let deserializer: SeqDeserializer<std::vec::IntoIter<u8>, ValueError> =
+            vec![0u8, 0u8, 1u8].into_deserializer();
+        let result = IncomingSerializer::days(deserializer);
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().to_string(), "duplicate day 0");
     }
 
     #[test]
