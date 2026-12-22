@@ -13,6 +13,7 @@ pub struct PiStatus {
     pub connected_for: u64,
     pub uptime: u64,
     pub version: String,
+    pub timezones: Vec<String>,
 }
 /// Combined pi into and current set alarms
 impl PiStatus {
@@ -25,6 +26,7 @@ impl PiStatus {
             uptime: sysinfo.uptime,
             connected_for,
             version: sysinfo.version,
+            timezones: crate::db::ModelTimezone::available_timezones(),
         }
     }
 }

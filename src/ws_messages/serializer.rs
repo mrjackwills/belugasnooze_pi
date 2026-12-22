@@ -203,4 +203,14 @@ mod tests {
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), "America/New_York");
     }
+
+    #[test]
+    fn incoming_serializer_timezone_utc_ok() {
+        for zone in ["UTC", "Etc/UTC"] {
+            let deserializer: StringDeserializer<ValueError> = zone.to_string().into_deserializer();
+            let result = IncomingSerializer::timezone(deserializer);
+            assert!(result.is_ok());
+            assert_eq!(result.unwrap(), zone);
+        }
+    }
 }
