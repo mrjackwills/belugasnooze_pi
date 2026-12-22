@@ -247,7 +247,7 @@ mod tests {
                             }
                         }
                     }
-                    let body = r#"{"response":"token"}"#;
+                    let body = r#"{"response":"01ARZ3NDEKTSV4RRFFQ69G5FAV"}"#;
                     let response = format!(
                         "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
                         body.len()
