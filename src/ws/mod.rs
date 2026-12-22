@@ -25,7 +25,7 @@ pub enum ConnectionCommand {
     Exit,
     Ping,
     Reconnect,
-    Send(crate::ws_messages::Response, Option<bool>),
+    Send(crate::ws_messages::Response, Option<bool>, Option<String>),
 }
 
 /// Guard the reconnect state so duplicate close events cannot open two sockets.
@@ -81,10 +81,15 @@ impl ConnectionTask {
     }
 
     /// Send a response through the socket owned by the connection task.
-    pub async fn send(&self, response: crate::ws_messages::Response, cache: Option<bool>) {
+    pub async fn send(
+        &self,
+        response: crate::ws_messages::Response,
+        cache: Option<bool>,
+        unique: Option<String>,
+    ) {
         if self
             .0
-            .send(ConnectionCommand::Send(response, cache))
+            .send(ConnectionCommand::Send(response, cache, unique))
             .await
             .is_err()
         {
@@ -155,9 +160,13 @@ pub fn start_connection_task(app_envs: AppEnv, tx: Tx<Msg>) -> ConnectionTask {
                         tracing::debug!("ignore close event during reconnect attempt");
                     }
                 }
-                ConnectionEvent::Command(Some(ConnectionCommand::Send(response, cache))) => {
+                ConnectionEvent::Command(Some(ConnectionCommand::Send(
+                    response,
+                    cache,
+                    unique,
+                ))) => {
                     if let Some(socket) = &mut socket {
-                        socket.send(response, cache).await;
+                        socket.send(response, cache, unique).await;
                     } else {
                         tracing::warn!("cannot send WS message: no connection");
                     }

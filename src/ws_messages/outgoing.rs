@@ -45,15 +45,27 @@ pub struct StructuredResponse {
     error: Option<Response>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cache: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unique: Option<String>,
 }
 
 impl StructuredResponse {
     /// Convert a ResponseMessage into a Tokio message of StructureResponse
     pub fn data(data: Response, cache: Option<bool>) -> Message {
+        Self::data_with_unique(data, cache, None)
+    }
+
+    /// Convert a ResponseMessage with an optional request id into a Tokio message of StructureResponse
+    pub fn data_with_unique(
+        data: Response,
+        cache: Option<bool>,
+        unique: Option<String>,
+    ) -> Message {
         let x = Self {
             data: Some(data),
             error: None,
             cache,
+            unique,
         };
         Message::Text(serde_json::to_string(&x).unwrap_or_default().into())
     }
@@ -64,7 +76,29 @@ impl StructuredResponse {
             error: Some(data),
             data: None,
             cache: None,
+            unique: None,
         };
         Message::Text(serde_json::to_string(&x).unwrap_or_default().into())
+    }
+}
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn structured_response_keeps_unique() {
+        let message = StructuredResponse::data_with_unique(
+            Response::LedStatus { status: true },
+            None,
+            Some(String::from("01ARZ3NDEKTSV4RRFFQ69G5FAV")),
+        );
+        let Message::Text(text) = message else {
+            unreachable!("Should be text");
+        };
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["unique"], "01ARZ3NDEKTSV4RRFFQ69G5FAV");
+        assert!(value.get("cache").is_none());
     }
 }

@@ -39,17 +39,20 @@ impl WSSender {
         if let Some(data) = to_struct(&message) {
             match data {
                 MessageValues::Invalid(error) => tracing::error!("invalid::{error:?}"),
-                MessageValues::Valid(data) => match data {
-                    ParsedMessage::DeleteAll => self.delete_all().await,
-                    ParsedMessage::DeleteOne(id) => self.delete_one(id.alarm_id).await,
-                    ParsedMessage::LedStatus => self.send_led_status().await,
+                MessageValues::Valid { message, unique } => match message {
+                    ParsedMessage::DeleteAll => self.delete_all(unique).await,
+                    ParsedMessage::DeleteOne(id) => self.delete_one(id.alarm_id, unique).await,
+                    ParsedMessage::LedStatus => self.send_led_status(unique).await,
                     ParsedMessage::Restart => self.restart().await,
-                    ParsedMessage::TimeZone(timezone) => self.time_zone(timezone.zone).await,
-                    ParsedMessage::AddAlarm(data) => {
-                        self.add_alarm(data.days, data.hour, data.minute).await;
+                    ParsedMessage::TimeZone(timezone) => {
+                        self.time_zone(timezone.zone, unique).await;
                     }
-                    ParsedMessage::Light { status } => self.toggle_light(status).await,
-                    ParsedMessage::Status => self.send_status().await,
+                    ParsedMessage::AddAlarm(data) => {
+                        self.add_alarm(data.days, data.hour, data.minute, unique)
+                            .await;
+                    }
+                    ParsedMessage::Light { status } => self.toggle_light(status, unique).await,
+                    ParsedMessage::Status => self.send_status(unique).await,
                 },
             }
         }
@@ -65,38 +68,43 @@ impl WSSender {
     }
 
     /// Add a new alarm to database, and update alarm_schedule alarm vector
-    async fn add_alarm(&self, day: Vec<u8>, hour: u8, minute: u8) {
+    async fn add_alarm(&self, day: Vec<u8>, hour: u8, minute: u8, unique: Option<String>) {
         for i in day {
             if let Err(e) = ModelAlarm::add(&self.sqlite, (i, hour, minute)).await {
                 tracing::debug!("{e}");
             }
         }
         self.update_loop().await;
-        self.send_status().await;
+        self.send_status(unique).await;
     }
 
     /// Delete all alarms in database, and update alarm_schedule alarm vector
     /// If the alarm sequence has started, and you delete all alarms, the light is still on
     /// Would need to set the light status to false, but that could also set the light off if on not during an alarm sequence
-    async fn delete_all(&self) {
+    async fn delete_all(&self, unique: Option<String>) {
         ModelAlarm::delete_all(&self.sqlite).await.ok();
-        tokio::join!(self.update_loop(), self.send_status());
+        let update = self.update_loop();
+        let status = self.send_status(unique);
+        tokio::join!(update, status);
     }
 
     /// Delete from database a given alarm, by id, and also remove from alarm_schedule alarm vector
-    async fn delete_one(&self, id: i64) {
+    async fn delete_one(&self, id: i64, unique: Option<String>) {
         ModelAlarm::delete(&self.sqlite, id).await.unwrap_or(());
-        tokio::join!(self.update_loop(), self.send_status());
+        let update = self.update_loop();
+        let status = self.send_status(unique);
+        tokio::join!(update, status);
     }
 
     /// This also needs to be send from alarm sequencer
     /// return true if led light is currently turned on
-    pub async fn send_led_status(&self) {
+    pub async fn send_led_status(&self, unique: Option<String>) {
         self.send_ws_response(
             Response::LedStatus {
                 status: self.get_light_value().await,
             },
             None,
+            unique,
         )
         .await;
     }
@@ -109,7 +117,7 @@ impl WSSender {
 
     /// Change the timezone in database to new given database,
     /// also update timezone in alarm scheduler
-    async fn time_zone(&self, zone: String) {
+    async fn time_zone(&self, zone: String, unique: Option<String>) {
         if let Ok(z) = jiff::tz::TimeZone::get(&zone) {
             match ModelTimezone::update(&self.sqlite, &z).await {
                 Err(e) => {
@@ -119,13 +127,13 @@ impl WSSender {
                     self.update_loop().await;
                 }
             }
-            self.send_status().await;
+            self.send_status(unique).await;
         }
     }
 
     /// turn light either on or off
-    async fn toggle_light(&self, status: bool) {
-        self.tx.send(Msg::SetLED(status)).await.ok();
+    async fn toggle_light(&self, status: bool, unique: Option<String>) {
+        self.tx.send(Msg::SetLED(status, unique)).await.ok();
     }
 
     /// Send a message to restar the alarm loop, used when alarms added or deleted
@@ -135,8 +143,13 @@ impl WSSender {
 
     /// Send a message to the socket
     /// cache could just be Option<()>, and if some then send true?
-    async fn send_ws_response(&self, response: Response, cache: Option<bool>) {
-        match self.tx.send(Msg::ToSend((response, cache))).await {
+    async fn send_ws_response(
+        &self,
+        response: Response,
+        cache: Option<bool>,
+        unique: Option<String>,
+    ) {
+        match self.tx.send(Msg::ToSend((response, cache, unique))).await {
             Ok(()) => (),
             Err(e) => {
                 tracing::error!("{e}");
@@ -146,7 +159,7 @@ impl WSSender {
     }
 
     /// Generate, and send, pi information
-    pub async fn send_status(&self) {
+    pub async fn send_status(&self, unique: Option<String>) {
         let (info, alarms) = tokio::join!(
             SysInfo::new(&self.sqlite, &self.app_envs),
             ModelAlarm::get_all(&self.sqlite)
@@ -156,7 +169,8 @@ impl WSSender {
             alarms.unwrap_or_default(),
             self.connected_instant.elapsed().as_secs(),
         );
-        self.send_ws_response(Response::Status(info), Some(true))
+        let cache = unique.is_none().then_some(true);
+        self.send_ws_response(Response::Status(info), cache, unique)
             .await;
     }
 

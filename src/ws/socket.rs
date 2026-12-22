@@ -43,10 +43,15 @@ impl Socket {
     }
 
     /// Send a message over the WebSocket
-    pub async fn send(&mut self, response: Response, cache: Option<bool>) {
+    pub async fn send(&mut self, response: Response, cache: Option<bool>, unique: Option<String>) {
+        let structured = if unique.is_some() {
+            StructuredResponse::data_with_unique(response, cache, unique)
+        } else {
+            StructuredResponse::data(response, cache)
+        };
         match tokio::time::timeout(
             std::time::Duration::from_secs(5),
-            self.writer.send(StructuredResponse::data(response, cache)),
+            self.writer.send(structured),
         )
         .await
         {

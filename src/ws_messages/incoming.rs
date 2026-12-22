@@ -4,7 +4,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug)]
 pub enum MessageValues {
-    Valid(ParsedMessage),
+    Valid {
+        message: ParsedMessage,
+        unique: Option<String>,
+    },
     Invalid(ErrorData),
 }
 
@@ -61,12 +64,15 @@ pub enum ErrorData {
 // Change this to a Result<MessageValues, AppError>?
 pub fn to_struct(input: &str) -> Option<MessageValues> {
     let user_serialized = serde_json::from_str::<StructuredMessage>(input);
-    if let Ok(data) = user_serialized {
-        if let Some(data) = data.error {
-            return Some(MessageValues::Invalid(data));
+    if let Ok(parsed) = user_serialized {
+        if let Some(error) = parsed.error {
+            return Some(MessageValues::Invalid(error));
         }
-        if let Some(data) = data.data {
-            return Some(MessageValues::Valid(data));
+        if let Some(message) = parsed.data {
+            return Some(MessageValues::Valid {
+                message,
+                unique: parsed.unique,
+            });
         }
         None
     } else {
@@ -118,12 +124,33 @@ mod tests {
         assert!(result.is_some());
         let result = result.unwrap();
         match result {
-            MessageValues::Valid(ParsedMessage::AddAlarm(data)) => {
+            MessageValues::Valid {
+                message: ParsedMessage::AddAlarm(data),
+                unique,
+            } => {
                 assert_eq!(data.days, vec![0, 1, 2, 3, 4, 5, 6]);
                 assert_eq!(data.hour, 6);
                 assert_eq!(data.minute, 15);
+                assert!(unique.is_none());
             }
             _ => unreachable!("Shouldn't have matched this"),
+        }
+    }
+
+    #[test]
+    fn message_incoming_preserves_unique() {
+        let data = r#"
+            {
+                "data": { "name": "status" },
+                "unique": "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+            }"#;
+        let result = to_struct(data).unwrap();
+        match result {
+            MessageValues::Valid { message, unique } => {
+                assert!(matches!(message, ParsedMessage::Status));
+                assert_eq!(unique.as_deref(), Some("01ARZ3NDEKTSV4RRFFQ69G5FAV"));
+            }
+            MessageValues::Invalid(_) => unreachable!("Should be valid"),
         }
     }
 
