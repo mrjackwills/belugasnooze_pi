@@ -55,11 +55,12 @@ impl AlarmSchedule {
             let start = std::time::Instant::now();
             let (time, day) = time_zone.get_time_day();
 
-            if alarms
-                .iter()
-                .filter(|i| i.day == day)
-                .any(|i| i.hour == time.hour() && i.minute == time.minute() && time.second() == 0)
-            {
+            if alarms.iter().any(|i| {
+                u8::try_from(day).ok() == Some(i.day)
+                    && u8::try_from(time.hour()).ok() == Some(i.hour)
+                    && u8::try_from(time.minute()).ok() == Some(i.minute)
+                    && time.second() == 0
+            }) {
                 tx.send(Msg::StartAlarm).await.ok();
             }
             sleep!(ONE_SECOND_AS_MS.saturating_sub(
