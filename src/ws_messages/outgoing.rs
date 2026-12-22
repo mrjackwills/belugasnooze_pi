@@ -14,6 +14,7 @@ pub struct PiStatus {
     pub uptime: u64,
     pub version: String,
     pub timezones: Vec<String>,
+    pub timestamp: u64,
 }
 /// Combined pi into and current set alarms
 impl PiStatus {
@@ -27,8 +28,16 @@ impl PiStatus {
             connected_for,
             version: sysinfo.version,
             timezones: crate::db::ModelTimezone::available_timezones(),
+            timestamp: unix_timestamp(),
         }
     }
+}
+
+/// Current UTC time in seconds since the Unix epoch.
+pub fn unix_timestamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs())
 }
 /// Responses, either sent as is, or nested in StructuredResponse below
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]

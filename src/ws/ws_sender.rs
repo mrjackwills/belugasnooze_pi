@@ -1,9 +1,15 @@
 use sqlx::SqlitePool;
-use std::{process, time::Instant};
+use std::{
+    process,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 use crate::message_handler::Msg;
 use crate::sysinfo::SysInfo;
-use crate::ws_messages::{MessageValues, ParsedMessage, PiStatus, Response};
+use crate::ws_messages::{MessageValues, ParsedMessage, PiStatus, Response, unix_timestamp};
 use crate::{C, Tx};
 use crate::{
     app_env::AppEnv,
@@ -14,7 +20,7 @@ use crate::{
 #[derive(Debug, Clone)]
 pub struct WSSender {
     app_envs: AppEnv,
-    connected_instant: Instant,
+    connected_at: Arc<AtomicU64>,
     sqlite: SqlitePool,
     tx: Tx<Msg>,
 }
@@ -23,15 +29,24 @@ impl WSSender {
     pub fn new(app_envs: &AppEnv, sqlite: &SqlitePool, tx: &Tx<Msg>) -> Self {
         Self {
             app_envs: C!(app_envs),
-            connected_instant: std::time::Instant::now(),
+            connected_at: Arc::new(AtomicU64::new(0)),
             sqlite: C!(sqlite),
             tx: C!(tx),
         }
     }
 
-    /// Update the connected_instance time
-    pub fn on_connection(&mut self) {
-        self.connected_instant = std::time::Instant::now();
+    /// Update the connected timestamp in shared state.
+    pub fn on_connection(&self) {
+        self.connected_at
+            .store(unix_timestamp(), Ordering::Relaxed);
+    }
+
+    fn connected_for(&self) -> u64 {
+        let connected_at = self.connected_at.load(Ordering::Relaxed);
+        if connected_at == 0 {
+            return 0;
+        }
+        unix_timestamp().saturating_sub(connected_at)
     }
 
     /// Handle text message, in this program they will all be json text
@@ -219,11 +234,7 @@ impl WSSender {
             SysInfo::new(&self.sqlite, &self.app_envs),
             ModelAlarm::get_all(&self.sqlite)
         );
-        let info = PiStatus::new(
-            info,
-            alarms.unwrap_or_default(),
-            self.connected_instant.elapsed().as_secs(),
-        );
+        let info = PiStatus::new(info, alarms.unwrap_or_default(), self.connected_for());
         let cache = unique.is_none().then_some(true);
         self.send_ws_response(Response::Status(info), cache, unique)
             .await;
