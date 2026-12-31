@@ -37,8 +37,7 @@ impl WSSender {
 
     /// Update the connected timestamp in shared state.
     pub fn on_connection(&self) {
-        self.connected_at
-            .store(unix_timestamp(), Ordering::Relaxed);
+        self.connected_at.store(unix_timestamp(), Ordering::Relaxed);
     }
 
     fn connected_for(&self) -> u64 {
