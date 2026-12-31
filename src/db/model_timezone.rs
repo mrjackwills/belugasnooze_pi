@@ -47,7 +47,7 @@ impl ModelTimezone {
             .clone()
     }
 
-    // Get the current time & day of week, accouting for timezone
+    // Get the current time & day of week, accounting for timezone
     pub fn get_time_day(&self) -> (Time, i8) {
         let now = jiff::Timestamp::now()
             .in_tz(&self.zone_name)
