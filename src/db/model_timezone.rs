@@ -1,4 +1,4 @@
-use jiff::{Zoned, civil::Time};
+use jiff::{ZonedDateTime, civil::Time};
 use serde::Deserialize;
 use sqlx::SqlitePool;
 use std::{fmt, sync::OnceLock};
@@ -51,7 +51,7 @@ impl ModelTimezone {
     pub fn get_time_day(&self) -> (Time, i8) {
         let now = jiff::Timestamp::now()
             .in_tz(&self.zone_name)
-            .unwrap_or_else(|_| Zoned::now());
+            .unwrap_or_else(|_| ZonedDateTime::now());
         (now.time(), now.weekday().to_monday_zero_offset())
     }
 

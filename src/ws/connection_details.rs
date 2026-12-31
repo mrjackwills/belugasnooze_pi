@@ -52,7 +52,7 @@ impl ConnectionDetails {
         self.connection_instant = Some(Instant::now());
         tracing::debug!(
             "{}",
-            jiff::Zoned::now().timestamp().strftime("%Y-%m-%d %H:%M:%S")
+            jiff::ZonedDateTime::now().timestamp().strftime("%Y-%m-%d %H:%M:%S")
         );
     }
 }
