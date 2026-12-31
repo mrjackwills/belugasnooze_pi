@@ -24,13 +24,20 @@ impl IncomingSerializer {
     {
         let parsed = Vec::deserialize(deserializer)?;
         let range = 0..=6;
+        if parsed.is_empty() {
+            return Err(de::Error::custom("too few days"));
+        }
 
         if parsed.len() > 7 {
             return Err(de::Error::custom("too many days"));
         }
+        let mut seen = std::collections::HashSet::with_capacity(parsed.len());
         for i in &parsed {
             if !range.contains(i) {
                 return Err(de::Error::custom(format!("{i} not in range {range:?}")));
+            }
+            if !seen.insert(*i) {
+                return Err(de::Error::custom(format!("duplicate day {i}")));
             }
         }
         Ok(parsed)
@@ -98,6 +105,12 @@ mod tests {
     #[test]
     fn incoming_serializer_days_err() {
         let deserializer: SeqDeserializer<std::vec::IntoIter<u8>, ValueError> =
+            vec![].into_deserializer();
+        let result = IncomingSerializer::days(deserializer);
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().to_string(), "too few days");
+
+        let deserializer: SeqDeserializer<std::vec::IntoIter<u8>, ValueError> =
             vec![0u8, 0u8, 1u8, 2u8, 3u8, 4u8, 5u8, 6u8].into_deserializer();
         let result = IncomingSerializer::days(deserializer);
         assert!(result.is_err());
@@ -108,6 +121,12 @@ mod tests {
         let result = IncomingSerializer::days(deserializer);
         assert!(result.is_err());
         assert_eq!(result.unwrap_err().to_string(), "7 not in range 0..=6");
+
+        let deserializer: SeqDeserializer<std::vec::IntoIter<u8>, ValueError> =
+            vec![0u8, 0u8, 1u8].into_deserializer();
+        let result = IncomingSerializer::days(deserializer);
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().to_string(), "duplicate day 0");
     }
 
     #[test]
@@ -183,5 +202,15 @@ mod tests {
         let result = IncomingSerializer::timezone(deserializer);
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), "America/New_York");
+    }
+
+    #[test]
+    fn incoming_serializer_timezone_utc_ok() {
+        for zone in ["UTC", "Etc/UTC"] {
+            let deserializer: StringDeserializer<ValueError> = zone.to_string().into_deserializer();
+            let result = IncomingSerializer::timezone(deserializer);
+            assert!(result.is_ok());
+            assert_eq!(result.unwrap(), zone);
+        }
     }
 }

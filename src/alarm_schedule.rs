@@ -1,9 +1,8 @@
-use async_channel::Sender;
 use sqlx::SqlitePool;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    C,
+    C, Tx,
     app_error::AppError,
     db::{ModelAlarm, ModelTimezone},
     message_handler::Msg,
@@ -14,12 +13,12 @@ pub const ONE_SECOND_AS_MS: u64 = 1000;
 
 #[derive(Debug)]
 pub struct AlarmSchedule {
-    tx: Sender<Msg>,
+    tx: crossfire::MAsyncTx<crossfire::mpsc::Array<Msg>>,
     token: Option<CancellationToken>,
 }
 
 impl AlarmSchedule {
-    pub fn new(tx: &Sender<Msg>) -> Self {
+    pub fn new(tx: &crossfire::MAsyncTx<crossfire::mpsc::Array<Msg>>) -> Self {
         Self {
             tx: C!(tx),
             token: None,
@@ -51,19 +50,16 @@ impl AlarmSchedule {
     }
 
     /// loop every 1 second,check if current time & day matches alarm, and if so execute alarm illuminate
-    async fn init_alarm_loop(alarms: Vec<ModelAlarm>, time_zone: ModelTimezone, tx: Sender<Msg>) {
+    async fn init_alarm_loop(alarms: Vec<ModelAlarm>, time_zone: ModelTimezone, tx: Tx<Msg>) {
         loop {
             let start = std::time::Instant::now();
-            let current_time = time_zone.to_time();
-            let week_day = time_zone
-                .now_with_offset()
-                .weekday()
-                .to_monday_zero_offset();
+            let (time, day) = time_zone.get_time_day();
 
-            if alarms.iter().filter(|i| i.day == week_day).any(|i| {
-                i.hour == current_time.hour()
-                    && i.minute == current_time.minute()
-                    && current_time.second() == 0
+            if alarms.iter().any(|i| {
+                u8::try_from(day).ok() == Some(i.day)
+                    && u8::try_from(time.hour()).ok() == Some(i.hour)
+                    && u8::try_from(time.minute()).ok() == Some(i.minute)
+                    && time.second() == 0
             }) {
                 tx.send(Msg::StartAlarm).await.ok();
             }

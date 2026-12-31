@@ -1,4 +1,3 @@
-use async_channel::Sender;
 use mimalloc::MiMalloc;
 use simple_signal::{self, Signal};
 
@@ -24,11 +23,15 @@ use db::init_db;
 use word_art::Intro;
 
 use crate::message_handler::{MessageHandler, Msg};
+type Tx<T> = crossfire::MAsyncTx<crossfire::mpsc::Array<T>>;
+type Rx<T> = crossfire::AsyncRx<crossfire::mpsc::Array<T>>;
 
-fn close_signal(tx: &Sender<Msg>) {
-    let tx = C!(tx);
+type OneShotTx<T> = crossfire::oneshot::TxOneshot<T>;
+
+fn close_signal(tx: &Tx<Msg>) {
+    let tx = tx.clone().into_blocking();
     simple_signal::set_handler(&[Signal::Int, Signal::Term], move |_| {
-        tx.send_blocking(Msg::Exit).ok();
+        tx.send(Msg::Exit).ok();
         std::thread::sleep(std::time::Duration::from_millis(250));
         std::process::exit(1);
     });
@@ -45,7 +48,7 @@ async fn start() -> Result<(), AppError> {
     setup_tracing(&app_envs);
     Intro::new(&app_envs).show();
     let sqlite = init_db(&app_envs).await?;
-    let (tx, rx) = async_channel::bounded(2048);
+    let (tx, rx) = crossfire::mpsc::bounded_async(2048);
     close_signal(&tx);
     MessageHandler::new(app_envs, sqlite, rx, tx).start().await
 }
@@ -64,7 +67,7 @@ async fn main() {
 #[cfg(test)]
 #[expect(clippy::unwrap_used)]
 mod tests {
-    use std::{path::PathBuf, time::SystemTime};
+    use std::time::SystemTime;
 
     use sqlx::SqlitePool;
     use uuid::Uuid;
@@ -75,12 +78,13 @@ mod tests {
         if let Some(db) = db {
             db.close().await;
         }
-        let sql_name = PathBuf::from(format!("/dev/shm/{uuid}.db"));
-        let sql_sham = sql_name.join("-shm");
-        let sql_wal = sql_name.join("-wal");
+
+        let sql_name = format!("/dev/shm/{uuid}.db");
+        let sql_shm = format!("{sql_name}-shm");
+        let sql_wal = format!("{sql_name}-wal");
         tokio::try_join!(
             tokio::fs::remove_file(sql_wal),
-            tokio::fs::remove_file(sql_sham),
+            tokio::fs::remove_file(sql_shm),
             tokio::fs::remove_file(sql_name)
         )
         .ok();
@@ -89,8 +93,6 @@ mod tests {
     pub fn gen_app_envs(uuid: Uuid) -> AppEnv {
         AppEnv {
             location_ip_address: S!("./ip.addr"),
-            location_status_dir: S!("/tmp/status_file"),
-            status_file_name: S!("belugasnooze.status"),
             location_sqlite: format!("/dev/shm/{uuid}.db"),
             log_level: tracing::Level::INFO,
             start_time: SystemTime::now(),

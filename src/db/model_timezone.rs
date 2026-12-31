@@ -1,7 +1,7 @@
-use jiff::{Zoned, civil::Time};
+use jiff::{ZonedDateTime, civil::Time};
 use serde::Deserialize;
 use sqlx::SqlitePool;
-use std::fmt;
+use std::{fmt, sync::OnceLock};
 
 use crate::{S, app_env::AppEnv, app_error::AppError};
 
@@ -31,16 +31,28 @@ impl Default for ModelTimezone {
 }
 
 impl ModelTimezone {
-    // Get the current time as OffsetDateTime with the ModelTimezone zone accounted for
-    pub fn now_with_offset(&self) -> jiff::Zoned {
-        jiff::Timestamp::now()
-            .in_tz(&self.zone_name)
-            .unwrap_or_else(|_| Zoned::now())
+    /// Return the bundled jiff timezone names once per process.
+    pub fn available_timezones() -> Vec<String> {
+        static TIMEZONES: OnceLock<Vec<String>> = OnceLock::new();
+        TIMEZONES
+            .get_or_init(|| {
+                let mut zones = jiff::tz::db()
+                    .available()
+                    .map(|name| name.as_str().to_owned())
+                    .collect::<Vec<_>>();
+                zones.sort();
+                zones.dedup();
+                zones
+            })
+            .clone()
     }
 
-    /// Get the current timezone in HMS
-    pub fn to_time(&self) -> Time {
-        self.now_with_offset().time()
+    // Get the current time & day of week, accounting for timezone
+    pub fn get_time_day(&self) -> (Time, i8) {
+        let now = jiff::Timestamp::now()
+            .in_tz(&self.zone_name)
+            .unwrap_or_else(|_| ZonedDateTime::now());
+        (now.time(), now.weekday().to_monday_zero_offset())
     }
 
     pub async fn get(db: &SqlitePool) -> Option<Self> {
@@ -142,5 +154,12 @@ mod tests {
         assert_eq!(result.timezone_id, 1);
         assert_eq!(result.zone_name, "America/New_York");
         test_cleanup(uuid, Some(db)).await;
+    }
+
+    #[test]
+    fn model_timezone_available_contains_utc() {
+        let zones = ModelTimezone::available_timezones();
+        assert!(zones.iter().any(|zone| zone == "UTC"));
+        assert!(zones.iter().any(|zone| zone == "Etc/UTC"));
     }
 }

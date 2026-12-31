@@ -4,7 +4,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug)]
 pub enum MessageValues {
-    Valid(ParsedMessage),
+    Valid {
+        message: ParsedMessage,
+        unique: Option<String>,
+    },
     Invalid(ErrorData),
 }
 
@@ -61,12 +64,15 @@ pub enum ErrorData {
 // Change this to a Result<MessageValues, AppError>?
 pub fn to_struct(input: &str) -> Option<MessageValues> {
     let user_serialized = serde_json::from_str::<StructuredMessage>(input);
-    if let Ok(data) = user_serialized {
-        if let Some(data) = data.error {
-            return Some(MessageValues::Invalid(data));
+    if let Ok(parsed) = user_serialized {
+        if let Some(error) = parsed.error {
+            return Some(MessageValues::Invalid(error));
         }
-        if let Some(data) = data.data {
-            return Some(MessageValues::Valid(data));
+        if let Some(message) = parsed.data {
+            return Some(MessageValues::Valid {
+                message,
+                unique: parsed.unique,
+            });
         }
         None
     } else {
@@ -118,12 +124,33 @@ mod tests {
         assert!(result.is_some());
         let result = result.unwrap();
         match result {
-            MessageValues::Valid(ParsedMessage::AddAlarm(data)) => {
+            MessageValues::Valid {
+                message: ParsedMessage::AddAlarm(data),
+                unique,
+            } => {
                 assert_eq!(data.days, vec![0, 1, 2, 3, 4, 5, 6]);
                 assert_eq!(data.hour, 6);
                 assert_eq!(data.minute, 15);
+                assert!(unique.is_none());
             }
             _ => unreachable!("Shouldn't have matched this"),
+        }
+    }
+
+    #[test]
+    fn message_incoming_preserves_unique() {
+        let data = r#"
+            {
+                "data": { "name": "status" },
+                "unique": "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+            }"#;
+        let result = to_struct(data).unwrap();
+        match result {
+            MessageValues::Valid { message, unique } => {
+                assert!(matches!(message, ParsedMessage::Status));
+                assert_eq!(unique.as_deref(), Some("01ARZ3NDEKTSV4RRFFQ69G5FAV"));
+            }
+            MessageValues::Invalid(_) => unreachable!("Should be valid"),
         }
     }
 
@@ -144,7 +171,7 @@ mod tests {
             {
                 "data": {
                     "name" : "add_alarm",
-                    "body: "",
+                    "body": "",
                 }
             }"#;
         let result = to_struct(data);
@@ -155,7 +182,7 @@ mod tests {
             {
                 "data": {
                     "name" : "add_alarm",
-                    "body: {},
+                    "body": {},
                 }
             }"#;
         let result = to_struct(data);
@@ -166,7 +193,7 @@ mod tests {
               {
                   "data": {
                       "name" : "add_alarm",
-                      "body: {"minute":6,"days":[0,1,2,3,4,5,6]},
+                      "body": {"minute":6,"days":[0,1,2,3,4,5,6]},
                   }
               }"#;
         let result = to_struct(data);
@@ -177,7 +204,7 @@ mod tests {
               {
                   "data": {
                       "name" : "add_alarm",
-                      "body: {"hour":"6","minute":4, "days":[0,1,2,3,4,5,6]},
+                      "body": {"hour":"6","minute":4, "days":[0,1,2,3,4,5,6]},
                   }
               }"#;
         let result = to_struct(data);
@@ -188,7 +215,7 @@ mod tests {
                 {
                     "data": {
                         "name" : "add_alarm",
-                        "body: {"hour":"string","minute":4, "days":[0,1,2,3,4,5,6]},
+                        "body": {"hour":"string","minute":4, "days":[0,1,2,3,4,5,6]},
                     }
                 }"#;
         let result = to_struct(data);
@@ -199,7 +226,7 @@ mod tests {
               {
                   "data": {
                       "name" : "add_alarm",
-                      "body: {"hour":6,"days":[0,1,2,3,4,5,6]},
+                      "body": {"hour":6,"days":[0,1,2,3,4,5,6]},
                   }
               }"#;
         let result = to_struct(data);
@@ -210,7 +237,7 @@ mod tests {
               {
                   "data": {
                       "name" : "add_alarm",
-                      "body: {"hour":6,"minutes":"4", "days":[0,1,2,3,4,5,6]},
+                      "body": {"hour":6,"minutes":"4", "days":[0,1,2,3,4,5,6]},
                   }
               }"#;
         let result = to_struct(data);
@@ -221,7 +248,7 @@ mod tests {
                 {
                     "data": {
                         "name" : "add_alarm",
-                        "body: {"hour":6,"minutes":"string", "days":[0,1,2,3,4,5,6]},
+                        "body": {"hour":6,"minutes":"string", "days":[0,1,2,3,4,5,6]},
                     }
                 }"#;
         let result = to_struct(data);
@@ -232,7 +259,7 @@ mod tests {
                 {
                     "data": {
                         "name" : "add_alarm",
-                        "body: {"hour":6,"minutes":"61", "days":[0,1,2,3,4,5,6]},
+                        "body": {"hour":6,"minutes":"61", "days":[0,1,2,3,4,5,6]},
                     }
                 }"#;
         let result = to_struct(data);
@@ -243,7 +270,7 @@ mod tests {
               {
                   "data": {
                       "name" : "add_alarm",
-                      "body: {"hour":6,"minute":3},
+                      "body": {"hour":6,"minute":3},
                   }
               }"#;
         let result = to_struct(data);
@@ -254,7 +281,7 @@ mod tests {
               {
                   "data": {
                       "name" : "add_alarm",
-                      "body: {"hour":6,"minute":4, "days":"1"},
+                      "body": {"hour":6,"minute":4, "days":"1"},
                   }
               }"#;
         let result = to_struct(data);
@@ -265,7 +292,7 @@ mod tests {
                 {
                     "data": {
                         "name" : "add_alarm",
-                        "body: {"hour":6,"minute":1, "days":"string"},
+                        "body": {"hour":6,"minute":1, "days":"string"},
                     }
                 }"#;
         let result = to_struct(data);
@@ -276,7 +303,7 @@ mod tests {
              {
                  "data": {
                      "name" : "add_alarm",
-                     "body: {"hour":6,"minute":4, "days":["1", "2"]},
+                     "body": {"hour":6,"minute":4, "days":["1", "2"]},
                  }
              }"#;
         let result = to_struct(data);
@@ -287,7 +314,7 @@ mod tests {
            {
                "data": {
                    "name" : "add_alarm",
-                   "body: {"hour":6,"minute":4, "days":[8]},
+                   "body": {"hour":6,"minute":4, "days":[8]},
                }
            }"#;
         let result = to_struct(data);
@@ -298,7 +325,7 @@ mod tests {
              {
                  "data": {
                      "name" : "add_alarm",
-                     "body: {"hour":6,"minute":4, "days":["one", "two"]},
+                     "body": {"hour":6,"minute":4, "days":["one", "two"]},
                  }
              }"#;
         let result = to_struct(data);
@@ -309,7 +336,7 @@ mod tests {
             {
                 "data": {
                     "name" : "add_alarm",
-                    "body: {"hour":6,"minute":4, "days":[7]},
+                    "body": {"hour":6,"minute":4, "days":[7]},
                 }
             }"#;
         let result = to_struct(data);

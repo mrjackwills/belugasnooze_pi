@@ -1,10 +1,10 @@
 [package]
 name = "belugasnooze"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2024"
 authors = ["Jack Wills <email@mrjackwills.com>"]
 description = "belugasnooze - A pi based wake up light sunrise alarm clock"
-rust-version = "1.97.0"
+rust-version = "1.100.0"
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -18,12 +18,12 @@ module_name_repetitions = "allow"
 doc_markdown = "allow"
 
 [dependencies]
-async-channel = "2.5"
+crossfire = "3.1"
 dotenvy = "0.15"
 figlet-rs = "1.0"
 futures-util = "0.3"
-jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
-mimalloc = "0.1"
+jiff = { version = "1.1", features = ["tzdb-bundle-always"] }
+mimalloc = "3.7"
 reqwest = { version = "0.13", default-features = false, features = [
 	"brotli",
 	"gzip",
@@ -40,14 +40,14 @@ sqlx = { version = "0.9", default-features = false, features = [
 	"sqlite",
 ] }
 thiserror = "2.0"
-tokio = { version = "1.53", features = ["full"] }
+tokio = { version = "1.55", features = ["full"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
 tokio-util = "0.7"
 tracing = "0.1"
 tracing-subscriber = "0.3"
 
 [dev-dependencies]
-uuid = {version = "1.24",features = ["v4","fast-rng"]}
+uuid = {version = "1.30",features = ["v4","fast-rng"]}
 
 [profile.release]
 lto = true
@@ -55,3 +55,13 @@ codegen-units = 1
 panic = 'abort'
 strip = true
 debug = false
+
+[package.metadata.deb]
+maintainer = "Jack Wills <email@mrjackwills.com>"
+copyright = "2022-, Jack Wills <email@mrjackwills.com>"
+license-file = ["LICENSE", "4"]
+extended-description = """\
+	A pi based wake up light sunrise alarm clock."""
+depends = ""
+section = "utility"
+priority = "optional"

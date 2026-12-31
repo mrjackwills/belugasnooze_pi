@@ -1,5 +1,4 @@
-use crate::{C, blinkt, message_handler::Msg, sleep};
-use async_channel::{Receiver, Sender};
+use crate::{C, OneShotTx, Rx, Tx, blinkt, message_handler::Msg, sleep};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Clone)]
@@ -9,7 +8,7 @@ enum LimitMinutes {
 }
 
 impl LimitMinutes {
-    async fn sleep(self, tx: Sender<LightMsg>) {
+    async fn sleep(self, tx: Tx<LightMsg>) {
         sleep!(self.get_ms());
         tx.send(self.get_message()).await.ok();
     }
@@ -44,23 +43,22 @@ pub struct LightControl {
     brightness: f32,
     cancel_token: Option<CancellationToken>,
     colours: (u8, u8, u8),
-    light_tx: Sender<LightMsg>,
-    msg_tx: Sender<Msg>,
+    light_tx: Tx<LightMsg>,
+    msg_tx: Tx<Msg>,
     status: bool,
     step: u8,
 }
 
-#[derive(Debug, Clone)]
 pub enum LightMsg {
     Alarm,
     Exit,
-    Get(Sender<bool>),
+    Get(OneShotTx<bool>),
     Off,
-    Toggle(bool),
+    Toggle(bool, Option<String>),
 }
 
 impl LightControl {
-    fn new(msg_tx: &Sender<Msg>, tx: &Sender<LightMsg>) -> Self {
+    fn new(msg_tx: &Tx<Msg>, tx: &Tx<LightMsg>) -> Self {
         Self {
             blinkt: blinkt::Blinkt::new().map_or_else(
                 |e| {
@@ -90,14 +88,13 @@ impl LightControl {
     }
 
     /// Turn off the blinkt
-    async fn turn_off(&mut self) {
+    fn turn_off(&mut self) {
         self.brightness = 0.0;
         self.colours = (0, 0, 0);
         self.step = 0;
         self.status = false;
         self.display();
-        self.cancel_thead();
-        self.msg_tx.send(Msg::StatusFile(None)).await.ok();
+        self.cancel_thread();
     }
 
     /// Default colours for the LED strip
@@ -106,14 +103,14 @@ impl LightControl {
     }
 
     /// Create and set and cancel token, and copy a sender
-    fn get_token_sender(&mut self) -> (CancellationToken, Sender<LightMsg>) {
+    fn get_token_sender(&mut self) -> (CancellationToken, Tx<LightMsg>) {
         let token = CancellationToken::new();
         self.cancel_token = Some(C!(token));
         (token, C!(self.light_tx))
     }
 
     /// Cancel the sleeping thread
-    fn cancel_thead(&self) {
+    fn cancel_thread(&self) {
         if let Some(token) = &self.cancel_token {
             token.cancel();
         }
@@ -138,8 +135,8 @@ impl LightControl {
 
     /// Turn the light on for an alarm step.
     async fn alarm_on(&mut self) {
-        self.cancel_thead();
-        self.msg_tx.send(Msg::SendLEDStatus).await.ok();
+        self.cancel_thread();
+        self.msg_tx.send(Msg::SendLEDStatus(None)).await.ok();
         self.step += 1;
         let limit = if self.step < 10 {
             LimitMinutes::Ten(Some(()))
@@ -148,38 +145,38 @@ impl LightControl {
         };
         let brightness = f32::from(self.step) / 10.0;
         self.activate(limit, brightness);
-        self.msg_tx.send(Msg::StatusFile(Some(()))).await.ok();
     }
 
     /// Toggle the status of the blinkt
-    async fn toggle(&mut self, value: bool) {
-        self.cancel_thead();
+    async fn toggle(&mut self, value: bool, unique: Option<String>) {
+        self.cancel_thread();
         if value {
             self.turn_on();
         } else {
-            self.turn_off().await;
+            self.turn_off();
         }
-        self.msg_tx.send(Msg::SendLEDStatus).await.ok();
+        if unique.is_some() {
+            self.msg_tx.send(Msg::SendLEDStatus(unique)).await.ok();
+        }
+        self.msg_tx.send(Msg::SendLEDStatus(None)).await.ok();
     }
 
     /// Message listener
-    async fn recv(&mut self, rx: Receiver<LightMsg>) {
-        loop {
-            if let Ok(x) = rx.recv().await {
-                match x {
-                    LightMsg::Alarm => self.alarm_on().await,
-                    LightMsg::Exit => self.turn_off().await,
-                    LightMsg::Get(oneshot) => oneshot.send(self.status).await.unwrap_or_default(),
-                    LightMsg::Off => self.toggle(false).await,
-                    LightMsg::Toggle(status) => self.toggle(status).await,
-                }
+    async fn recv(&mut self, rx: Rx<LightMsg>) {
+        while let Ok(msg) = rx.recv().await {
+            match msg {
+                LightMsg::Alarm => self.alarm_on().await,
+                LightMsg::Exit => self.turn_off(),
+                LightMsg::Get(oneshot) => oneshot.send(self.status),
+                LightMsg::Off => self.toggle(false, None).await,
+                LightMsg::Toggle(status, unique) => self.toggle(status, unique).await,
             }
         }
     }
 
     /// Start the receiving channel
-    pub fn init(msg_tx: &Sender<Msg>) -> Sender<LightMsg> {
-        let (tx, rx) = async_channel::bounded(128);
+    pub fn init(msg_tx: &Tx<Msg>) -> Tx<LightMsg> {
+        let (tx, rx) = crossfire::mpsc::bounded_async(128);
         let mut light_control = Self::new(msg_tx, &tx);
         tokio::spawn(async move {
             light_control.recv(rx).await;
