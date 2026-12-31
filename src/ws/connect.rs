@@ -30,7 +30,7 @@ struct PostResponse {
 
 /// Make a https request to get an access token
 async fn get_auth_token(app_envs: &AppEnv) -> Result<String, AppError> {
-    Ok(reqwest::Client::builder()
+    let response = reqwest::Client::builder()
         .connect_timeout(TOKEN_REQUEST_TIMEOUT)
         .timeout(TOKEN_REQUEST_TIMEOUT)
         .gzip(true)
@@ -44,10 +44,44 @@ async fn get_auth_token(app_envs: &AppEnv) -> Result<String, AppError> {
         .post(&app_envs.ws_token_address)
         .json(&PostRequest::from(app_envs))
         .send()
-        .await?
-        .json::<PostResponse>()
-        .await?
-        .response)
+        .await?;
+    let status = response.status();
+    let status_error = response.error_for_status_ref().err();
+    let body = response.text().await.unwrap_or_default();
+    let parsed = serde_json::from_str::<PostResponse>(&body).ok();
+    if status_error.is_some() {
+        let message = parsed.map_or_else(
+            || format!("HTTP {status}"),
+            |data| data.response,
+        );
+        return Err(AppError::TokenRequest(message));
+    }
+    let token = parsed
+        .map(|data| data.response)
+        .ok_or_else(|| AppError::TokenRequest(format!("invalid response: {body}")))?;
+    if !is_ulid(&token) {
+        return Err(AppError::InvalidToken(token));
+    }
+    Ok(token)
+}
+
+fn is_ulid(value: &str) -> bool {
+    if value.len() != 26 {
+        return false;
+    }
+    let uppercase = value.to_ascii_uppercase();
+    let Some(first) = uppercase.bytes().next() else {
+        return false;
+    };
+    if !matches!(first, b'0'..=b'7') {
+        return false;
+    }
+    uppercase.bytes().all(|b| {
+        matches!(
+            b,
+            b'0'..=b'9' | b'A'..=b'H' | b'J' | b'K' | b'M' | b'N' | b'P'..=b'T' | b'V'..=b'Z'
+        )
+    })
 }
 
 /// Connect to websocket server
@@ -64,5 +98,19 @@ pub async fn ws_upgrade(app_envs: &AppEnv) -> Result<WsStream, AppError> {
     match response.status() {
         StatusCode::SWITCHING_PROTOCOLS => Ok(socket),
         _ => Err(AppError::WsStatus),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_ulid_validation() {
+        assert!(is_ulid("01ARZ3NDEKTSV4RRFFQ69G5FAV"));
+        assert!(is_ulid("01arz3ndektsv4rrffq69g5fav"));
+        assert!(!is_ulid("token"));
+        assert!(!is_ulid("01ARZ3NDEKTSV4RRFFQ69G5FAI"));
+        assert!(!is_ulid("81ARZ3NDEKTSV4RRFFQ69G5FAV"));
     }
 }

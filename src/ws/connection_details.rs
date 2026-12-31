@@ -1,7 +1,5 @@
 use std::time::Instant;
 
-use crate::sleep;
-
 #[derive(Debug)]
 pub struct ConnectionDetails {
     count: usize,
@@ -42,12 +40,9 @@ impl ConnectionDetails {
         }
     }
 
-    /// delay the recconnect attempt by x seconds, depedning on how many attempts already made
-    pub async fn reconnect_delay(&self) {
-        tracing::info!(self.count);
-        if self.count > 0 {
-            sleep!(self.wait.as_ms());
-        }
+    /// Delay before the next attempt, depending on how many attempts already failed
+    pub const fn delay_ms(&self) -> u64 {
+        if self.count > 0 { self.wait.as_ms() } else { 0 }
     }
 
     /// called on each connect, to reset connection, count etc
@@ -57,7 +52,7 @@ impl ConnectionDetails {
         self.connection_instant = Some(Instant::now());
         tracing::debug!(
             "{}",
-            jiff::Zoned::now().timestamp().strftime("%Y-%m-%d %H:%M:%S")
+            jiff::ZonedDateTime::now().timestamp().strftime("%Y-%m-%d %H:%M:%S")
         );
     }
 }

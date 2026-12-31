@@ -2,7 +2,7 @@
 # SETUP #
 #########
 
-FROM alpine:3.24 AS setup
+FROM alpine:3.25 AS setup
 
 ARG DOCKER_GUID \
 	DOCKER_UID \

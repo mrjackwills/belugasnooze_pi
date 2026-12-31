@@ -12,6 +12,10 @@ pub enum AppError {
     FileNotFound(String),
     #[error("missing env: '{0}'")]
     MissingEnv(String),
+    #[error("invalid token: '{0}'")]
+    InvalidToken(String),
+    #[error("token request failed: {0}")]
+    TokenRequest(String),
     #[error(transparent)]
     Reqwest(#[from] reqwest::Error),
     #[error(transparent)]

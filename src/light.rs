@@ -54,7 +54,7 @@ pub enum LightMsg {
     Exit,
     Get(OneShotTx<bool>),
     Off,
-    Toggle(bool),
+    Toggle(bool, Option<String>),
 }
 
 impl LightControl {
@@ -136,7 +136,7 @@ impl LightControl {
     /// Turn the light on for an alarm step.
     async fn alarm_on(&mut self) {
         self.cancel_thread();
-        self.msg_tx.send(Msg::SendLEDStatus).await.ok();
+        self.msg_tx.send(Msg::SendLEDStatus(None)).await.ok();
         self.step += 1;
         let limit = if self.step < 10 {
             LimitMinutes::Ten(Some(()))
@@ -148,14 +148,17 @@ impl LightControl {
     }
 
     /// Toggle the status of the blinkt
-    async fn toggle(&mut self, value: bool) {
+    async fn toggle(&mut self, value: bool, unique: Option<String>) {
         self.cancel_thread();
         if value {
             self.turn_on();
         } else {
             self.turn_off();
         }
-        self.msg_tx.send(Msg::SendLEDStatus).await.ok();
+        if unique.is_some() {
+            self.msg_tx.send(Msg::SendLEDStatus(unique)).await.ok();
+        }
+        self.msg_tx.send(Msg::SendLEDStatus(None)).await.ok();
     }
 
     /// Message listener
@@ -165,8 +168,8 @@ impl LightControl {
                 LightMsg::Alarm => self.alarm_on().await,
                 LightMsg::Exit => self.turn_off(),
                 LightMsg::Get(oneshot) => oneshot.send(self.status),
-                LightMsg::Off => self.toggle(false).await,
-                LightMsg::Toggle(status) => self.toggle(status).await,
+                LightMsg::Off => self.toggle(false, None).await,
+                LightMsg::Toggle(status, unique) => self.toggle(status, unique).await,
             }
         }
     }
