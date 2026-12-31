@@ -1,5 +1,5 @@
 ### Chores
-+ dependencies updated, [29246b29afc69c794b6af0a8fb437ccd9353551b]
++ dependencies updated, [29246b29afc69c794b6af0a8fb437ccd9353551b], [656df562db5abb58ef7a50382cd735262b1bcba7]
 + GitHub workflow updated, [c10dea94b3341712f7b59dd4f4d6dc148efc753c]
 + Rust version bump, [c5df145258ac4d2cb93dd819e5b66588f8553634]
 + Dockerfiles updated, [feb38d71409be9fafa0dc58aeaeeca1527314dc3]
