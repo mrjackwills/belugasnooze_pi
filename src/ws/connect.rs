@@ -50,10 +50,7 @@ async fn get_auth_token(app_envs: &AppEnv) -> Result<String, AppError> {
     let body = response.text().await.unwrap_or_default();
     let parsed = serde_json::from_str::<PostResponse>(&body).ok();
     if status_error.is_some() {
-        let message = parsed.map_or_else(
-            || format!("HTTP {status}"),
-            |data| data.response,
-        );
+        let message = parsed.map_or_else(|| format!("HTTP {status}"), |data| data.response);
         return Err(AppError::TokenRequest(message));
     }
     let token = parsed
